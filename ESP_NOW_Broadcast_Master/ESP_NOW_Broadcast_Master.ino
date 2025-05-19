@@ -58,10 +58,10 @@ public:
 uint32_t msg_count = 0;
 int data = 0;
 int prevData = 0;
-const int incHeadingBtn = 23;
-const int decHeadingBtn = 32;
+const int incHeadingBtn = 18;
+const int decHeadingBtn = 19;
 const int incElevationBtn = 22;
-const int decElevationBtn = 33;
+const int decElevationBtn = 23;
 bool lastButtonState = HIGH;
 unsigned long lastDebounceTime = 0;
 const unsigned long debounceDelay = 50;

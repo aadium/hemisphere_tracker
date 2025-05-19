@@ -1,25 +1,25 @@
-/*
-    ESP-NOW Broadcast Slave
-    Lucas Saavedra Vaz - 2024
-
-    This sketch demonstrates how to receive broadcast messages from a master device using the ESP-NOW protocol.
-
-    The master device will broadcast a message every 5 seconds to all devices within the network.
-
-    The slave devices will receive the broadcasted messages. If they are not from a known master, they will be registered as a new master
-    using a callback function.
-*/
-
 #include "ESP32_NOW.h"
 #include "WiFi.h"
-
+#include <ESP32Servo.h>
 #include <esp_mac.h>  // For the MAC2STR and MACSTR macros
-
 #include <vector>
 
 /* Definitions */
 
 #define ESPNOW_WIFI_CHANNEL 6
+
+// The elevation servo (standard)
+Servo elevationServo;
+const int elevationServoPin = 18;
+int elevationMoveDir = 0;  // -1 = down, 0 = stop, 1 = up
+unsigned long lastElevationUpdate = 0;
+const int elevationUpdateInterval = 100;  // Move every 100ms
+
+// The heading servo (continuous)
+Servo headingServo;
+const int headingServoPin = 17;
+
+int elevationAngle = 0;
 
 /* Classes */
 
@@ -56,30 +56,16 @@ public:
     Serial.printf("Received integer: %d\n", receivedData);
 
     if (receivedData == 1) {
-      digitalWrite(19, LOW);
-      digitalWrite(18, LOW);
-      digitalWrite(17, LOW);
-      digitalWrite(16, HIGH);
+      headingServo.write(0);  // Spin CW
     } else if (receivedData == 2) {
-      digitalWrite(19, LOW);
-      digitalWrite(18, LOW);
-      digitalWrite(17, HIGH);
-      digitalWrite(16, LOW);
+      headingServo.write(180);  // Spin CCW
     } else if (receivedData == 3) {
-      digitalWrite(19, HIGH);
-      digitalWrite(18, LOW);
-      digitalWrite(17, LOW);
-      digitalWrite(16, LOW);
+      elevationMoveDir = 1;  // Start increasing elevation
     } else if (receivedData == 4) {
-      digitalWrite(19, LOW);
-      digitalWrite(18, HIGH);
-      digitalWrite(17, LOW);
-      digitalWrite(16, LOW);
+      elevationMoveDir = -1;  // Start decreasing elevation
     } else {
-      digitalWrite(19, LOW);
-      digitalWrite(18, LOW);
-      digitalWrite(17, LOW);
-      digitalWrite(16, LOW);
+      headingServo.write(92);  // Default to stop
+      elevationMoveDir = 0;
     }
   }
 };
@@ -119,11 +105,14 @@ void setup() {
     delay(10);
   }
 
-  pinMode(19, OUTPUT);
   pinMode(18, OUTPUT);
   pinMode(5, OUTPUT);
   pinMode(17, OUTPUT);
-  pinMode(16, OUTPUT);
+
+  headingServo.attach(headingServoPin, 500, 2400);      // Continuous rotation
+  elevationServo.attach(elevationServoPin, 500, 2400);  // 180-degree servo
+  headingServo.write(92);                               // Stop heading servo initially
+  elevationServo.write(elevationAngle);                 // Set initial angle
 
   // Initialize the Wi-Fi module
   WiFi.mode(WIFI_STA);
@@ -153,5 +142,15 @@ void setup() {
 }
 
 void loop() {
-  delay(1000);
+  unsigned long now = millis();
+
+  if (elevationMoveDir != 0 && now - lastElevationUpdate >= elevationUpdateInterval) {
+    elevationAngle += elevationMoveDir * 2;  // Change step if needed
+    elevationAngle = constrain(elevationAngle, 0, 90);  // Clamp between 0 and 90
+    elevationServo.write(elevationAngle);
+    Serial.printf("Elevation angle: %d\n", elevationAngle);
+    lastElevationUpdate = now;
+  }
+
+  delay(1);
 }
