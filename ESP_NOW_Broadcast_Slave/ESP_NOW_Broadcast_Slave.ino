@@ -8,12 +8,17 @@
 
 #define ESPNOW_WIFI_CHANNEL 6
 
+struct ServoData {
+  int headingMoveDir;    // -1 = CCW, 0 = stop, 1 = CW
+  int elevationMoveDir;  // -1 = down, 0 = stop, 1 = up
+};
+
 // The elevation servo (standard)
 Servo elevationServo;
 const int elevationServoPin = 18;
 int elevationMoveDir = 0;  // -1 = down, 0 = stop, 1 = up
 unsigned long lastElevationUpdate = 0;
-const int elevationUpdateInterval = 100;  // Move every 100ms
+const int elevationUpdateInterval = 5;  // Move every 5ms
 
 // The heading servo (continuous)
 Servo headingServo;
@@ -45,28 +50,18 @@ public:
 
   // Function to print the received messages from the master
   void onReceive(const uint8_t *data, size_t len, bool broadcast) {
-    if (len != sizeof(int)) {
+    if (len != sizeof(ServoData)) {
       Serial.println("Unexpected data length");
       return;
     }
 
-    int receivedData;
-    memcpy(&receivedData, data, sizeof(int));
+    ServoData receivedData;
+    memcpy(&receivedData, data, sizeof(ServoData));
 
-    Serial.printf("Received integer: %d\n", receivedData);
+    Serial.printf("Received: Heading = %d, Elevation = %d\n", receivedData.headingMoveDir, receivedData.elevationMoveDir);
 
-    if (receivedData == 1) {
-      headingServo.write(0);  // Spin CW
-    } else if (receivedData == 2) {
-      headingServo.write(180);  // Spin CCW
-    } else if (receivedData == 3) {
-      elevationMoveDir = 1;  // Start increasing elevation
-    } else if (receivedData == 4) {
-      elevationMoveDir = -1;  // Start decreasing elevation
-    } else {
-      headingServo.write(92);  // Default to stop
-      elevationMoveDir = 0;
-    }
+    headingServo.write(receivedData.headingMoveDir == 1 ? 0 : (receivedData.headingMoveDir == -1 ? 180 : 92));
+    elevationMoveDir = receivedData.elevationMoveDir;
   }
 };
 
@@ -145,7 +140,7 @@ void loop() {
   unsigned long now = millis();
 
   if (elevationMoveDir != 0 && now - lastElevationUpdate >= elevationUpdateInterval) {
-    elevationAngle += elevationMoveDir * 2;  // Change step if needed
+    elevationAngle += elevationMoveDir;                 // Change step if needed
     elevationAngle = constrain(elevationAngle, 0, 90);  // Clamp between 0 and 90
     elevationServo.write(elevationAngle);
     Serial.printf("Elevation angle: %d\n", elevationAngle);

@@ -1,16 +1,3 @@
-/*
-    ESP-NOW Broadcast Master
-    Lucas Saavedra Vaz - 2024
-
-    This sketch demonstrates how to broadcast messages to all devices within the ESP-NOW network.
-    This example is intended to be used with the ESP-NOW Broadcast Slave example.
-
-    The master device will broadcast a message every 5 seconds to all devices within the network.
-    This will be done using by registering a peer object with the broadcast address.
-
-    The slave devices will receive the broadcasted messages and print them to the Serial Monitor.
-*/
-
 #include "ESP32_NOW.h"
 #include "WiFi.h"
 
@@ -20,6 +7,11 @@
 
 #define ESPNOW_WIFI_CHANNEL 6
 
+struct ServoData {
+  int headingMoveDir;    // -1 = CCW, 0 = stop, 1 = CW
+  int elevationMoveDir;  // -1 = down, 0 = stop, 1 = up
+};
+
 /* Classes */
 
 // Creating a new class that inherits from the ESP_NOW_Peer class is required.
@@ -27,7 +19,8 @@
 class ESP_NOW_Broadcast_Peer : public ESP_NOW_Peer {
 public:
   // Constructor of the class using the broadcast address
-  ESP_NOW_Broadcast_Peer(uint8_t channel, wifi_interface_t iface, const uint8_t *lmk) : ESP_NOW_Peer(ESP_NOW.BROADCAST_ADDR, channel, iface, lmk) {}
+  ESP_NOW_Broadcast_Peer(uint8_t channel, wifi_interface_t iface, const uint8_t *lmk)
+    : ESP_NOW_Peer(ESP_NOW.BROADCAST_ADDR, channel, iface, lmk) {}
 
   // Destructor of the class
   ~ESP_NOW_Broadcast_Peer() {
@@ -56,8 +49,8 @@ public:
 /* Global Variables */
 
 uint32_t msg_count = 0;
-int data = 0;
-int prevData = 0;
+int prevHeading = 0;
+int prevElevation = 0;
 const int incHeadingBtn = 18;
 const int decHeadingBtn = 19;
 const int incElevationBtn = 22;
@@ -107,25 +100,20 @@ void setup() {
 }
 
 void loop() {
-  if (digitalRead(incHeadingBtn) == LOW) {
-    data = 1;
-  } else if (digitalRead(decHeadingBtn) == LOW) {
-    data = 2;
-  } else if (digitalRead(incElevationBtn) == LOW) {
-    data = 3;
-  } else if (digitalRead(decElevationBtn) == LOW) {
-    data = 4;
-  } else {
-    data = 0;
-  }
+  ServoData servoData;
+  servoData.headingMoveDir = (digitalRead(incHeadingBtn) == LOW) ? 1 : (digitalRead(decHeadingBtn) == LOW) ? -1
+                                                                                                           : 0;
+  servoData.elevationMoveDir = (digitalRead(incElevationBtn) == LOW) ? 1 : (digitalRead(decElevationBtn) == LOW) ? -1
+                                                                                                                 : 0;
 
-  if (data != prevData) {
-    Serial.printf("Broadcasting message: %d\n", data);
-    if (!broadcast_peer.send_message((uint8_t *)&data, sizeof(data))) {
+  if (servoData.headingMoveDir != prevHeading || servoData.elevationMoveDir != prevElevation) {
+    Serial.printf("Broadcasting message: Heading = %d, Elevation = %d\n", servoData.headingMoveDir, servoData.elevationMoveDir);
+    if (!broadcast_peer.send_message((uint8_t *)&servoData, sizeof(servoData))) {
       Serial.println("Failed to broadcast message");
     }
-    prevData = data;
+    prevHeading = servoData.headingMoveDir;
+    prevElevation = servoData.elevationMoveDir;
   }
 
-  delay(10);  // Small delay to avoid flooding
+  delay(1);  // Small delay to avoid flooding
 }
