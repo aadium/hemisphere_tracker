@@ -10,6 +10,7 @@
 struct ServoData {
   int headingMoveDir;    // -1 = CCW, 0 = stop, 1 = CW
   int elevationMoveDir;  // -1 = down, 0 = stop, 1 = up
+  bool aimLock;
 };
 
 /* Classes */
@@ -51,10 +52,13 @@ public:
 uint32_t msg_count = 0;
 int prevHeading = 0;
 int prevElevation = 0;
+bool prevAimLock = 0;
 const int incHeadingBtn = 18;
 const int decHeadingBtn = 19;
 const int incElevationBtn = 22;
 const int decElevationBtn = 23;
+const int aimLockBtn = 21;
+bool isAimLocked = 0;
 bool lastButtonState = HIGH;
 unsigned long lastDebounceTime = 0;
 const unsigned long debounceDelay = 50;
@@ -85,6 +89,7 @@ void setup() {
 
   pinMode(incHeadingBtn, INPUT_PULLUP);
   pinMode(decHeadingBtn, INPUT_PULLUP);
+  pinMode(aimLockBtn, INPUT_PULLUP);
   pinMode(incElevationBtn, INPUT_PULLUP);
   pinMode(decElevationBtn, INPUT_PULLUP);
 
@@ -99,20 +104,33 @@ void setup() {
   Serial.println("Setup complete. Broadcasting messages every 5 seconds.");
 }
 
+static bool lastAimLockBtnState = HIGH;
+
 void loop() {
-  ServoData servoData;
+  ServoData servoData;  
   servoData.headingMoveDir = (digitalRead(incHeadingBtn) == LOW) ? 1 : (digitalRead(decHeadingBtn) == LOW) ? -1
                                                                                                            : 0;
   servoData.elevationMoveDir = (digitalRead(incElevationBtn) == LOW) ? 1 : (digitalRead(decElevationBtn) == LOW) ? -1
                                                                                                                  : 0;
+  bool currentState = digitalRead(aimLockBtn);
 
-  if (servoData.headingMoveDir != prevHeading || servoData.elevationMoveDir != prevElevation) {
-    Serial.printf("Broadcasting message: Heading = %d, Elevation = %d\n", servoData.headingMoveDir, servoData.elevationMoveDir);
+  if (lastAimLockBtnState == HIGH && currentState == LOW) {
+    isAimLocked = !isAimLocked;
+    Serial.printf("Aim lock toggled. Now: %s\n", isAimLocked ? "ON" : "OFF");
+  }
+
+  lastAimLockBtnState = currentState;
+
+  servoData.aimLock = isAimLocked;
+
+  if (servoData.headingMoveDir != prevHeading || servoData.elevationMoveDir != prevElevation || servoData.aimLock != prevAimLock) {
+    Serial.printf("Broadcasting message: Heading = %d, Elevation = %d\n", servoData.headingMoveDir, servoData.elevationMoveDir, servoData.aimLock);
     if (!broadcast_peer.send_message((uint8_t *)&servoData, sizeof(servoData))) {
       Serial.println("Failed to broadcast message");
     }
     prevHeading = servoData.headingMoveDir;
     prevElevation = servoData.elevationMoveDir;
+    prevAimLock = servoData.aimLock;
   }
 
   delay(1);  // Small delay to avoid flooding
